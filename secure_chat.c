@@ -22,9 +22,9 @@ bool SockAddrsEqual(const struct sockaddr *addr1, const struct sockaddr *addr2);
      // Create, bind, and listen a new TCP server socket
 int SetupTCPServerSocket(const char *service);
      // Accept a new TCP connection on a server socket
-int AcceptTCPConnection(int servSock, const char *server_name, char *shift, char *show_encryption);
+int AcceptTCPConnection(int servSock, const char *server_name, char *shift, char *show_encryption, char* choice);
      // Handle new TCP client
-void HandleTCPClient(int clntSocket, const char *server_name, char *shift, char *show_encryption);
+void HandleTCPClient(int clntSocket, const char *server_name, char *shift, char *show_encryption, char* choice);
      // Create and connect a new TCP client socket
 int SetupTCPClientSocket(const char *server, const char *service, const char *client_name, char *choice, char *shift, char *show_encryption);
 
@@ -183,27 +183,10 @@ int SetupTCPClientSocket(const char *host, const char *service, const char *clie
         printf("***************************************\n");
         printf("1. Secure Chat\n2. Secure File Transfer\nEnter choice(1 or 2): ");
         fgets(choice, 3, stdin);
-
-        // Send the user's choice to the server
-        //ssize_t sent_choice = send(sock, choice, strlen(choice), 0);
-        //ssize_t sent_shift = send(sock, shift, strlen(shift), 0);
         
        char combo[32];
        snprintf(combo, sizeof(combo), "%s %s %s", choice, shift, show_encryption ? show_encryption : "n");
        send(sock, combo, strlen(combo), 0);
-
-        /*
-        if(show_encryption == NULL){
-          show_encryption = "n";
-          ssize_t sent_show_encryption = send(sock, show_encryption, strlen(show_encryption), 0);
-        }
-        else{
-        ssize_t sent_show_encryption = send(sock, show_encryption, strlen(show_encryption), 0);
-        }
-*/
-        //if (choice != (ssize_t)strlen(choice)) {
-          //  DieWithUserMessage("send() failed", "Could not send user choice");
-        //}
 
         if(strstr(choice, "1") != NULL){
              //Print welcome message
@@ -264,7 +247,7 @@ int SetupTCPServerSocket(const char *service) {
   return servSock;
 }
 
-int AcceptTCPConnection(int servSock, const char *server_name, char* shift, char *show_encryption) {
+int AcceptTCPConnection(int servSock, const char *server_name, char* shift, char *show_encryption, char *choice) {
   struct sockaddr_storage clntAddr; // Client address
   // Set length of client address structure (in-out parameter)
   socklen_t clntAddrLen = sizeof(clntAddr);
@@ -286,7 +269,7 @@ int AcceptTCPConnection(int servSock, const char *server_name, char* shift, char
     if (sent != (ssize_t)strlen(server_name))
         DieWithUserMessage("send() failed", "Could not send server name");
 
-    char choice[5] = {0};
+    //char choice[5] = {0};
 
     //ssize_t recvd_choice = recv(clntSock, choice, sizeof(choice) - 1, 0);
     //ssize_t recvd_shift = recv(clntSock, shift, 2, 0);
@@ -310,7 +293,7 @@ int AcceptTCPConnection(int servSock, const char *server_name, char* shift, char
   return clntSock;
 }
 
-void HandleTCPClient(int clntSock, const char *server_name, char *shift, char *show_encryption) {
+void HandleTCPClient(int clntSock, const char *server_name, char *shift, char *show_encryption, char *choice) {
     //create buffers for received messages, server normal message, and goodbye message
     char buffer[2500];
     char message[1024];
@@ -329,7 +312,7 @@ void HandleTCPClient(int clntSock, const char *server_name, char *shift, char *s
         //null terminate received message and print
         buffer[numBytesRcvd] = '\0';
         //printf("Buffer: %s\n", buffer);
-/*
+
         char *colon = strchr(buffer, ':');
         if (colon != NULL) {
           char *msgStart = colon + 1;
@@ -359,8 +342,8 @@ void HandleTCPClient(int clntSock, const char *server_name, char *shift, char *s
         decrypt(msgStart, shift_val);
     }}
 
-*/
-        char *colon = strchr(buffer, ':');
+    if(strstr(choice, "1") != NULL){
+     /*   char *colon = strchr(buffer, ':');
         if (colon != NULL) {
           // move one char past ':' (to skip the space if you have ": ")
             char *msgStart = colon + 1;
@@ -369,8 +352,7 @@ void HandleTCPClient(int clntSock, const char *server_name, char *shift, char *s
             // decrypt only the message part
           
             decrypt(msgStart, shift_val);   
-}
-  
+}*/
 
         printf("%s\n", buffer);
 	//if client message contains "See you later!"
@@ -379,8 +361,9 @@ void HandleTCPClient(int clntSock, const char *server_name, char *shift, char *s
         memset(byebuffer, 0, sizeof(byebuffer));
 	//put together bye message
         snprintf(byebuffer, sizeof(byebuffer), "%s: Bye!", server_name);
-	//send bye message
-        encrypt(byebuffer, shift_val);  
+	//send bye message 
+        encrypt(byebuffer, shift_val);    
+
         send(clntSock, byebuffer, strlen(byebuffer), 0);
 	//print on server side
         decrypt(byebuffer, shift_val);
@@ -391,14 +374,33 @@ void HandleTCPClient(int clntSock, const char *server_name, char *shift, char *s
 	//print name and get message
         printf("%s: ", server_name);
         fgets(message, sizeof(message), stdin);
-	//null terminate message
+        fflush(stdout);
         message[strcspn(message, "\n")] = '\0';
 	//send message
+
+        if(show_encryption != NULL && strstr(show_encryption, "y") != NULL){
+            char encrypted[1024];
+            strcpy(encrypted, message);
+            encrypt(encrypted, shift_val);
+
+            printf("\033[F");// move up one line
+            printf("\033[K");
+
+            printf("\r%s: %s (%s)\n", server_name, message, encrypted);
+            fflush(stdout);
+            encrypt(message, shift_val);
+            snprintf(sendBuffer, sizeof(sendBuffer), "%s: %s (%s)", server_name, message, encrypted);
+
+        }
+        else{
         encrypt(message, shift_val);
         sprintf(sendBuffer, "%s: %s", server_name, message);
+        }
+        
         send(clntSock, sendBuffer, strlen(sendBuffer), 0);
-    }
 
+    }
+  }
     close(clntSock);
 }
 
@@ -496,25 +498,48 @@ int main(int argc, char *argv[]) {
                 break; // server disconnected
             }
             //if message is bye message, print it and disconnect
-            decrypt(buffer, shift);
+            //decrypt(buffer, shift);
+	    
+	   decrypt(buffer, shift);
 
             if(strstr(buffer, "Bye!") != NULL){
+               //decrypt(buffer, shift);
                printf("%s\n", buffer);
                close(sock);
                exit(0);
           }
-            encrypt(buffer, shift);
+
+	    encrypt(buffer, shift);
 
             char *colon = strchr(buffer, ':');
             if (colon != NULL) {
-                // move one char past ':' (to skip the space if you have ": ")
               char *msgStart = colon + 1;
               if (*msgStart == ' ') msgStart++;
-            
-              // decrypt only the message part
-              
-              decrypt(msgStart, shift);          
-}
+
+              // try to locate the *last* closing parenthesis
+              char *closeParen = strrchr(msgStart, ')');
+              char *openParen = NULL;
+
+            if (closeParen != NULL) {
+          // walk backwards to find matching '('
+            for (char *p = closeParen; p >= msgStart; p--) {
+              if (*p == '(') {
+                openParen = p;
+                break;
+            }
+        }
+    }
+
+    if (openParen != NULL && closeParen > openParen) {
+        // decrypt only up to the '(' (excluding it)
+        *openParen = '\0';  // temporarily terminate before '('
+        decrypt(msgStart, shift);
+        *openParen = '(';   // restore string
+    } else {
+        // no parentheses found at the end, decrypt entire message
+        decrypt(msgStart, shift);
+    }}
+      
 	    //else, print received message
             buffer[bytes_received] = '\0';
             printf("%s\n", buffer);
@@ -527,14 +552,15 @@ int main(int argc, char *argv[]) {
 	//create server socket
         char *shift = malloc(3);
         char *show_encryption_copy = malloc(3);
+        char *choice = malloc(3);
 
         int servSock = SetupTCPServerSocket(port);
         if (servSock < 0) DieWithUserMessage("SetupTCPServerSocket() failed", port);
 	//infinite loop
         while(1) {
 	    //accept connection and handle client	
-            int clntSock = AcceptTCPConnection(servSock, name, shift, show_encryption_copy);
-            HandleTCPClient(clntSock, name, shift, show_encryption_copy);
+            int clntSock = AcceptTCPConnection(servSock, name, shift, show_encryption_copy, choice);
+            HandleTCPClient(clntSock, name, shift, show_encryption_copy, choice);
             close(clntSock);
         }
 
